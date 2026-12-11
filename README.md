@@ -25,7 +25,7 @@ The app targets Windows 10 version 1809 or newer. The CI artifact is a self-cont
 
 ## What it shows
 
-The client list is intentionally local and minimal: process ID and start time. Multi does not scrape Roblox logs or call Roblox APIs to look up usernames, avatars, or experiences.
+The client list is intentionally local and minimal: process ID and start time. Multi does not scrape Roblox logs or call Roblox APIs to look up usernames, avatars, or experiences. If Windows cannot verify a process's start time and executable path, Multi keeps it counted but disables its Close button; close that client manually.
 
 The optional teleport compatibility lock is attempted only when Roblox's local cookie file already exists. Multi never reads the file contents. If the lock cannot be applied, the app explains that rather than pretending it worked.
 
@@ -41,7 +41,7 @@ This repository is an independent implementation. It does not bundle code, artwo
 
 ## Build checks
 
-Every push and pull request builds the WPF app with warnings treated as errors and runs isolated checks for the Windows lock lifecycle. The app itself is not launched in CI.
+Every pull request and push to `main` builds the WPF app with warnings treated as errors and runs isolated checks for the Windows lock lifecycle. The app itself is not launched in CI.
 
 ## License
 

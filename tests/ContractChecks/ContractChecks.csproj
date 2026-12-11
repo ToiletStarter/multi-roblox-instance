@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/MultiRobloxInstance/Services/MultiInstanceCoordinator.cs" Link="MultiInstanceCoordinator.cs" />
+    <Compile Include="../../src/MultiRobloxInstance/Services/RobloxProcessService.cs" Link="RobloxProcessService.cs" />
   </ItemGroup>
 </Project>

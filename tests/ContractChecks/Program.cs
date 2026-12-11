@@ -5,9 +5,19 @@ Directory.CreateDirectory(root);
 var cookiePath = Path.Combine(root, "RobloxCookies.dat");
 File.WriteAllBytes(cookiePath, []);
 var mutexName = "Local\\MultiInstanceChecks-" + Guid.NewGuid().ToString("N");
+var installRoot = Path.Combine(root, "RobloxInstall");
+var acceptedPath = Path.Combine(installRoot, "Versions", "version-test", "RobloxPlayerBeta.exe");
+var rejectedPath = Path.Combine(root, "RobloxPlayerBeta.exe");
+Directory.CreateDirectory(Path.GetDirectoryName(acceptedPath)!);
+File.WriteAllBytes(acceptedPath, []);
+File.WriteAllBytes(rejectedPath, []);
 
 try
 {
+    Require(RobloxProcessService.IsSupportedClientPath(acceptedPath, installRoot), "A client executable inside the Roblox install should be accepted.");
+    Require(!RobloxProcessService.IsSupportedClientPath(rejectedPath, installRoot), "A same-named executable outside the Roblox install must be rejected.");
+    Require(!new RobloxClientSnapshot(123, null, null).CanClose, "A client with unreadable identity details must not be closeable.");
+
     using var first = new MultiInstanceCoordinator(mutexName, cookiePath);
 
     Require(first.TryEnable(out bool firstCookieLock, out string firstMessage), firstMessage);
@@ -48,6 +58,33 @@ try
     successor.Join();
     Require(reacquiredLock, secondMessage);
     Require(reacquiredCookieLock, "The next coordinator should acquire the cookie lock after release.");
+
+    var threadBound = new MultiInstanceCoordinator("Local\\MultiInstanceThreadBound-" + Guid.NewGuid().ToString("N"), cookiePath);
+    Require(threadBound.TryEnable(out _, out string threadBoundMessage), threadBoundMessage);
+    Exception? releaseError = null;
+    var wrongThread = new Thread(() =>
+    {
+        try
+        {
+            threadBound.Disable();
+        }
+        catch (Exception exception)
+        {
+            releaseError = exception;
+        }
+    });
+    wrongThread.Start();
+    wrongThread.Join();
+
+    try
+    {
+        Require(releaseError is ApplicationException, "Releasing the mutex from another thread must be rejected.");
+        Require(threadBound.IsEnabled, "A rejected cross-thread release must preserve the active state.");
+    }
+    finally
+    {
+        threadBound.Disable();
+    }
 
     string incompatibleMutexName = "Local\\MultiInstanceIncompatibleMutex-" + Guid.NewGuid().ToString("N");
     using (var incompatibleEvent = new EventWaitHandle(false, EventResetMode.ManualReset, incompatibleMutexName))

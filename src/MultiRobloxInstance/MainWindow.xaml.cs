@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -16,6 +17,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<RobloxClientSnapshot> _clients = [];
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private bool _cookieLockAcquired;
+    private bool _clientCloseInProgress;
 
     public MainWindow()
     {
@@ -117,9 +119,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CloseClient_Click(object sender, RoutedEventArgs e)
+    private async void CloseClient_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: RobloxClientSnapshot client })
+        if (sender is not Button button || button.Tag is not RobloxClientSnapshot client || !client.CanClose)
         {
             return;
         }
@@ -137,9 +139,26 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!RobloxProcessService.TryClose(client, out string message))
+        _clientCloseInProgress = true;
+        button.IsEnabled = false;
+
+        try
         {
-            MessageBox.Show(this, message, "Client was not closed", MessageBoxButton.OK, MessageBoxImage.Information);
+            (bool closed, string message) = await Task.Run(() =>
+            {
+                bool result = RobloxProcessService.TryClose(client, out string closeMessage);
+                return (result, closeMessage);
+            });
+
+            if (!closed)
+            {
+                MessageBox.Show(this, message, "Client was not closed", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        finally
+        {
+            _clientCloseInProgress = false;
+            button.IsEnabled = client.CanClose;
         }
 
         RefreshClients();
@@ -147,6 +166,13 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_clientCloseInProgress)
+        {
+            e.Cancel = true;
+            MessageBox.Show(this, "Wait for the client close request to finish before exiting Multi.", "Close request in progress", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         if (_coordinator.IsEnabled && RobloxProcessService.GetActiveClients().Count > 0)
         {
             MessageBoxResult confirmation = MessageBox.Show(

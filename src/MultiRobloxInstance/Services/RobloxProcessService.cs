@@ -1,11 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 
 namespace MultiRobloxInstance.Services;
 
-public sealed record RobloxClientSnapshot(int ProcessId, DateTime StartedAtUtc)
+public sealed record RobloxClientSnapshot(int ProcessId, DateTime? StartedAtUtc, string? ExecutablePath)
 {
-    public string StartedAtLocal => StartedAtUtc.ToLocalTime().ToString("g");
+    public bool CanClose => StartedAtUtc.HasValue && RobloxProcessService.IsSupportedClientPath(ExecutablePath);
+    public string StartedAtLocal => StartedAtUtc?.ToLocalTime().ToString("g") ?? "Details unavailable";
 }
 
 public static class RobloxProcessService
@@ -18,13 +20,36 @@ public static class RobloxProcessService
         {
             using (process)
             {
+                int processId;
                 try
                 {
-                    clients.Add(new RobloxClientSnapshot(process.Id, process.StartTime.ToUniversalTime()));
+                    processId = process.Id;
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or UnauthorizedAccessException or NotSupportedException)
+                {
+                    continue;
+                }
+
+                DateTime? startedAtUtc = null;
+                string? executablePath = null;
+
+                try
+                {
+                    startedAtUtc = process.StartTime.ToUniversalTime();
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or UnauthorizedAccessException or NotSupportedException)
                 {
                 }
+
+                try
+                {
+                    executablePath = process.MainModule?.FileName;
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or UnauthorizedAccessException or NotSupportedException)
+                {
+                }
+
+                clients.Add(new RobloxClientSnapshot(processId, startedAtUtc, executablePath));
             }
         }
 
@@ -33,10 +58,20 @@ public static class RobloxProcessService
 
     public static bool TryClose(RobloxClientSnapshot client, out string message)
     {
+        if (client.StartedAtUtc is not DateTime expectedStartTime || !IsSupportedClientPath(client.ExecutablePath))
+        {
+            message = "Windows could not verify that process as a Roblox desktop client. It was not closed.";
+            return false;
+        }
+
         try
         {
             using Process process = Process.GetProcessById(client.ProcessId);
-            if (process.ProcessName != "RobloxPlayerBeta" || process.StartTime.ToUniversalTime() != client.StartedAtUtc)
+            string? executablePath = process.MainModule?.FileName;
+            if (process.ProcessName != "RobloxPlayerBeta" ||
+                process.StartTime.ToUniversalTime() != expectedStartTime ||
+                !IsSupportedClientPath(executablePath) ||
+                !string.Equals(executablePath, client.ExecutablePath, StringComparison.OrdinalIgnoreCase))
             {
                 message = "That client has already exited or its process ID has changed.";
                 return false;
@@ -55,6 +90,26 @@ public static class RobloxProcessService
         catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             message = "Windows could not close that client. It may already have exited or require different permissions.";
+            return false;
+        }
+    }
+
+    public static bool IsSupportedClientPath(string? executablePath, string? installationRoot = null)
+    {
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            string root = installationRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Roblox");
+            string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
+            string normalizedExecutable = Path.GetFullPath(executablePath);
+            return normalizedExecutable.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
+        {
             return false;
         }
     }

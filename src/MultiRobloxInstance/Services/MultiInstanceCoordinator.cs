@@ -99,27 +99,16 @@ public sealed class MultiInstanceCoordinator : IDisposable
 
     public void Disable()
     {
-        _cookieLock?.Dispose();
-        _cookieLock = null;
-
-        if (_mutex is not null)
+        if (_mutex is not null && _ownsMutex)
         {
-            if (_ownsMutex)
-            {
-                try
-                {
-                    _mutex.ReleaseMutex();
-                }
-                catch (ApplicationException)
-                {
-                }
-            }
-
-            _mutex.Dispose();
-            _mutex = null;
+            _mutex.ReleaseMutex();
         }
 
+        _mutex?.Dispose();
+        _mutex = null;
         _ownsMutex = false;
+        _cookieLock?.Dispose();
+        _cookieLock = null;
     }
 
     public void Dispose()
