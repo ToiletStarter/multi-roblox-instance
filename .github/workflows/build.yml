@@ -1,0 +1,32 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.101
+      - name: Build
+        run: dotnet build src/MultiRobloxInstance/MultiRobloxInstance.csproj -c Release --warnaserror
+      - name: Run isolated lock checks
+        run: dotnet run --project tests/ContractChecks/ContractChecks.csproj -c Release
+      - name: Publish self-contained x64 build
+        run: dotnet publish src/MultiRobloxInstance/MultiRobloxInstance.csproj -c Release -r win-x64 --self-contained true -o artifacts/win-x64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: Multi-windows-x64
+          path: artifacts/win-x64/
+          if-no-files-found: error
