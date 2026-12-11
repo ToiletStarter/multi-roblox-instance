@@ -2,9 +2,9 @@
 
 A small Windows helper for people who need more than one Roblox desktop client open for development or testing.
 
-Multi does not launch Roblox, sign in to accounts, read credentials, or send data to a server. It holds the desktop client's named Windows mutex while you launch clients yourself. It also shows the running client PIDs and start times, and can close one client after a confirmation.
+Multi does not launch Roblox, sign in to accounts, read credentials, or send data to a server. It holds the desktop client's named Windows mutex and displays local client PIDs and start times. A Close button is available only when Windows can verify the Roblox executable and process identity, and it asks before terminating one.
 
-It never closes Roblox automatically. If clients are already open, close them yourself before enabling the mode. Keep Multi open while those clients are running; it warns before releasing the instance locks if clients are still open.
+Close existing clients yourself before enabling the mode; Multi never closes them automatically. Keep the window open while clients are running. It warns before releasing the instance lock if any clients remain.
 
 ## Get started
 
@@ -27,7 +27,7 @@ The app targets Windows 10 version 1809 or newer. The CI artifact is a self-cont
 
 The client list is intentionally local and minimal: process ID and start time. Multi does not scrape Roblox logs or call Roblox APIs to look up usernames, avatars, or experiences. If Windows cannot verify a process's start time and executable path, Multi keeps it counted but disables its Close button; close that client manually.
 
-The optional teleport compatibility lock is attempted only when Roblox's local cookie file already exists. Multi never reads the file contents. If the lock cannot be applied, the app explains that rather than pretending it worked.
+The teleport compatibility lock is best-effort: Multi opens the local cookie file without reading its contents. If that file is missing or Windows will not grant the exclusive lock, the app says so and leaves the rest of multi-instance mode available.
 
 ## SmartScreen
 

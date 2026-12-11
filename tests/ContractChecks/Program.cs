@@ -1,4 +1,12 @@
 using MultiRobloxInstance.Services;
+using System.Diagnostics;
+using System.Threading;
+
+if (args.Length == 1 && args[0] == "--hold")
+{
+    Thread.Sleep(Timeout.Infinite);
+    return;
+}
 
 var root = Path.Combine(Path.GetTempPath(), "multi-instance-checks-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -15,8 +23,36 @@ File.WriteAllBytes(rejectedPath, []);
 try
 {
     Require(RobloxProcessService.IsSupportedClientPath(acceptedPath, installRoot), "A client executable inside the Roblox install should be accepted.");
+    Require(RobloxProcessService.IsRobloxProcessPath(acceptedPath, installRoot), "The expected Roblox executable name should be accepted.");
     Require(!RobloxProcessService.IsSupportedClientPath(rejectedPath, installRoot), "A same-named executable outside the Roblox install must be rejected.");
-    Require(!new RobloxClientSnapshot(123, null, null).CanClose, "A client with unreadable identity details must not be closeable.");
+    Require(!RobloxProcessService.IsRobloxProcessPath(Path.Combine(installRoot, "Versions", "version-test", "Other.exe"), installRoot), "A different executable inside the Roblox install must be rejected.");
+    Require(!new RobloxClientSnapshot(123, null, null, null).CanClose, "A client with unreadable identity details must not be closeable.");
+
+    var childStartInfo = new ProcessStartInfo(Environment.ProcessPath!, "--hold")
+    {
+        UseShellExecute = false,
+        CreateNoWindow = true
+    };
+    using Process child = Process.Start(childStartInfo) ?? throw new InvalidOperationException("The test child did not start.");
+    string childPath = child.MainModule?.FileName ?? throw new InvalidOperationException("The test child path could not be read.");
+    string childRoot = Path.GetDirectoryName(childPath) ?? throw new InvalidOperationException("The test child directory could not be read.");
+    long childCreationTime = child.StartTime.ToUniversalTime().ToFileTimeUtc();
+
+    try
+    {
+        Require(!RobloxProcessService.TryTerminateProcessByHandle(child.Id, childCreationTime + 10_000_000, childPath, childRoot, out _), "A mismatched creation time must not terminate a process.");
+        Require(!child.HasExited, "The test child should remain alive after a mismatched creation-time check.");
+        Require(RobloxProcessService.TryTerminateProcessByHandle(child.Id, childCreationTime, childPath, childRoot, out string terminationMessage), terminationMessage);
+        Require(child.HasExited, "The verified test child should be terminated through the opened process handle.");
+    }
+    finally
+    {
+        if (!child.HasExited)
+        {
+            child.Kill();
+            child.WaitForExit();
+        }
+    }
 
     using var first = new MultiInstanceCoordinator(mutexName, cookiePath);
 

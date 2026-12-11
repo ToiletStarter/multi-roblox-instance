@@ -52,7 +52,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="58" />
             <RowDefinition Height="18" />
-            <RowDefinition Height="160" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="18" />
             <RowDefinition Height="66" />
             <RowDefinition Height="24" />
@@ -82,7 +82,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Text="SESSION CONTROL" FontSize="10" FontWeight="Bold" Foreground="#9299AA" />
